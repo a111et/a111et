@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// 👇 Просто указывайте ссылки на репозитории (или owner/repo, или просто имя).
+// Работает даже со скрытым профилем и без GraphQL!
+const REPOS = [
+  'https://github.com/a111et/context-yt-dlp',
+  'https://github.com/a111et/ublock-yt',
+];
+
 const USERNAME = process.env.GITHUB_USERNAME || 'a111et';
 const TOKEN = process.env.GITHUB_TOKEN || '';
-const FALLBACK_REPOS = ['context-yt-dlp', 'ublock-yt'];
 
 const OUTPUT_DIR = path.join(process.cwd(), 'assets', 'pinned');
 const README_PATH = path.join(process.cwd(), 'README.md');
@@ -141,77 +147,26 @@ function wrapText(text, maxWidth, maxLines = 2, fontSize = 12) {
   return lines;
 }
 
-async function fetchPinnedViaGraphQL() {
-  if (!TOKEN) {
-    throw new Error('GITHUB_TOKEN не задан, переход на REST fallback.');
+function parseRepoEntry(entry) {
+  const cleaned = String(entry || '')
+    .trim()
+    .replace(/\.git$/i, '')
+    .replace(/\/+$/, '');
+
+  const urlMatch = cleaned.match(/github\.com\/([^/\s]+)\/([^/\s]+)/i);
+  if (urlMatch) {
+    return { owner: urlMatch[1], name: urlMatch[2] };
   }
 
-  const query = `
-    query ($login: String!) {
-      user(login: $login) {
-        pinnedItems(first: 6, types: REPOSITORY) {
-          nodes {
-            ... on Repository {
-              name
-              description
-              url
-              stargazerCount
-              isPrivate
-              isArchived
-              primaryLanguage {
-                name
-                color
-              }
-            }
-          }
-        }
-      }
-    }
-  `;
-
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${TOKEN}`,
-      'Content-Type': 'application/json',
-      'User-Agent': `${USERNAME}-pinned-updater`,
-    },
-    body: JSON.stringify({ query, variables: { login: USERNAME } }),
-  });
-
-  if (!res.ok) {
-    throw new Error(`GraphQL HTTP ${res.status}: ${await res.text()}`);
+  const slashMatch = cleaned.match(/^([^/\s]+)\/([^/\s]+)$/);
+  if (slashMatch) {
+    return { owner: slashMatch[1], name: slashMatch[2] };
   }
 
-  const json = await res.json();
-  if (json.errors?.length) {
-    throw new Error(`GraphQL errors: ${JSON.stringify(json.errors)}`);
-  }
-
-  const nodes = (json.data?.user?.pinnedItems?.nodes || []).filter(
-    (repo) => repo && repo.name && !repo.isPrivate
-  );
-
-  if (!nodes.length) {
-    throw new Error('pinnedItems вернул пустой список.');
-  }
-
-  return nodes.map((repo) => ({
-    name: repo.name,
-    description: repo.description || '',
-    url: repo.url,
-    stargazerCount: repo.stargazerCount ?? 0,
-    isArchived: Boolean(repo.isArchived),
-    language: repo.primaryLanguage?.name || null,
-    languageColor:
-      repo.primaryLanguage?.color ||
-      (repo.primaryLanguage?.name
-        ? LANGUAGE_COLORS[repo.primaryLanguage.name] || '#8b949e'
-        : null),
-  }));
+  return { owner: USERNAME, name: cleaned };
 }
 
-async function fetchReposViaREST(repoNames) {
+async function fetchReposViaREST(entries) {
   const headers = {
     Accept: 'application/vnd.github+json',
     'User-Agent': `${USERNAME}-pinned-updater`,
@@ -221,14 +176,15 @@ async function fetchReposViaREST(repoNames) {
   }
 
   const results = [];
-  for (const repoName of repoNames) {
+  for (const entry of entries) {
+    const { owner, name } = parseRepoEntry(entry);
     const res = await fetch(
-      `https://api.github.com/repos/${encodeURIComponent(USERNAME)}/${encodeURIComponent(repoName)}`,
+      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
       { headers }
     );
 
     if (!res.ok) {
-      throw new Error(`REST HTTP ${res.status} для ${USERNAME}/${repoName}`);
+      throw new Error(`REST HTTP ${res.status} для ${owner}/${name}`);
     }
 
     const repo = await res.json();
@@ -359,15 +315,8 @@ function updateReadme(block) {
 }
 
 async function main() {
-  let repos;
-  try {
-    repos = await fetchPinnedViaGraphQL();
-    console.log(`GraphQL: получено ${repos.length} pinned-репозиториев.`);
-  } catch (err) {
-    console.warn(`GraphQL недоступен (${err.message}). Используем REST fallback.`);
-    repos = await fetchReposViaREST(FALLBACK_REPOS);
-    console.log(`REST fallback: получено ${repos.length} репозиториев.`);
-  }
+  const repos = await fetchReposViaREST(REPOS);
+  console.log(`Получено ${repos.length} репозиториев из списка REPOS.`);
 
   fs.mkdirSync(OUTPUT_DIR, { recursive: true });
 
