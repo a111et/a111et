@@ -4,17 +4,9 @@
 
 <h1>HELOOO!!! :P</h1>
 
-<br><br>
-
-<pre>
-    Люблю играть в доту 2 в целом на этом и закончим 😊
-</pre>
-
-<br>
-<img src="https://raw.githubusercontent.com/innng/innng/master/assets/kyubey.gif" height="40" />
-
-<br><br>
-
-[![Dotabuff / Stratz](https://img.shields.io/badge/STRATZ-Profile-red?style=for-the-badge&logo=dotabuff&logoColor=white)](https://stratz.com/players/1057142171)
-
-</div>
+<a href="https://github.com/a111et/context-yt-dlp">
+  <img src="https://github-readme-stats.vercel.app/api/pin/?username=a111et&repo=context-yt-dlp&theme=dark&hide_border=true" />
+</a>
+<a href="https://github.com/a111et/ublock-yt">
+  <img src="https://github-readme-stats.vercel.app/api/pin/?username=a111et&repo=ublock-yt&theme=dark&hide_border=true" />
+</a>
